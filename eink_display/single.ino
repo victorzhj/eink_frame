@@ -30,22 +30,22 @@ RTC_DATA_ATTR int lastCount = -1;
 
 
 bool checkImage(File file) {
-  if (file.isDirectory() || file.size() != IMAGE_BYTES || !file.name().endsWith(".bin")) {
+  if (file.isDirectory() || file.size() != IMAGE_BYTES || !String(file.name()).endsWith(".bin")) {
     return false;
   }
   return true;
 }
 
-int countImage() {
+uint16_t countImage() {
   uint16_t count = 0;
   File root = SD.open("/");
   while(true) {
     File f = root.openNextFile();
-    if (isImageFile(f)) {
-      count++;
-    }
     if (!f) {
       break;
+    }
+    if (checkImage(f)) {
+      count++;
     }
     f.close();
   }
@@ -53,30 +53,48 @@ int countImage() {
   return count;
 }
 
-File selectImage(uint8 count) {
-  uint16_t random = random(1, count + 1);
+String selectImage(uint16_t count) {
+  uint16_t r = random(1, count + 1);
   while (true) {
-    if (random != lastCount) {
+    if (r != lastCount) {
       break;
     }
-    random = random(1, count + 1);
+    r = random(1, count + 1);
   }
-  uint16_t current = 1;
+  if (count != 1) {
+    lastCount = r;
+  }
+  
   File root = SD.open("/");
-  while (current != random) {
-    File f = root.openNextFile();
-    if (current == count) {
-      root.close();
-      return f;
+  File f;
+  String name;
+  for(uint16_t i = 1; i < r + 1; i++) {
+    f = root.openNextFile();
+    if (!f) {
+      break;
     }
-    current++
+    if (!checkImage(f)) {
+      i = i - 1;
+      f.close();
+      continue;
+    }
+    name = f.name();
     f.close();
   }
+  return name;
 }
 
-bool fetchImage(File& file) {
-  file.close();
+void fetchImage(String& path) {
+  File f = SD.open("/" + path);
+  if (!f) {
+    Serial.printf("Could not open %s\n", path.c_str());
+    return;
+  }
+  Serial.printf("File name %s and size %u\n", f.name(), (unsigned)f.size());
+  f.close();
 }
+
+bool SD_begin = false;
 
 void setup() {
   Serial.begin(115200);
@@ -84,11 +102,13 @@ void setup() {
   Serial.println("Starting");
 
   pinMode(PIN_SCK, OUTPUT);
-  pinMode(PIN_MOSI, OUTPUT);
-  pinMode(PIN_MISO, OUTPUT);
   pinMode(SD_CS, OUTPUT);
+  digitalWrite(SD_CS, HIGH);
 
-  uint8 SD_begin = SD.begin(SD_SC, SPI, SD_FREQ);
+  SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI, -1);
+
+  SD_begin = SD.begin(SD_CS, SPI, SD_FREQ);
+  Serial.printf("VALUE OF SD BEGIN: %u\n", SD_begin);
   if (!SD_begin) {
     Serial.println("FAILED TO INTIALIZE SD CARD");
     return;
@@ -96,4 +116,17 @@ void setup() {
 
 }
 
-void loop() {}
+void loop() {
+  if (!SD_begin) {
+    return;
+  }
+  uint16_t count = countImage();
+  delay(5000);
+  if (count == 0) {
+    Serial.println("NO IMAGES IN THE SD CARD");
+    return;
+  }
+  String path = selectImage(count);
+  fetchImage(path);
+  
+}
