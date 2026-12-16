@@ -2,8 +2,8 @@
 #include <SD.h>
 
 #define BOARD_XIAO 0
-
-#define IMAGE_FILE "/001.bin"
+#define DEBUG 1
+#define NO_WARNING 0xFF
 
 #define EPD_WIDTH 800
 #define EPD_HEIGHT 480
@@ -25,12 +25,36 @@
 #endif
 
 #define SD_FREQ 10000000
+#define WHITE_PAIR 0x11
+#define SLEEP_MINUTES 5
+// Warning colors
+#define EPD_YELLOW 0x22 // No images in sd card
+#define EPD_RED    0x33 // No sd card
+#define EPD_BLUE   0x55 // Unused
+#define EPD_GREEN  0x66 // Unused
+
+#if DEBUG
+  #define LOG(...) Serial.printf(__VA_ARGS__)
+#else
+  #define LOG(...)
+#endif
 
 RTC_DATA_ATTR int lastCount = -1;
-
-#define WHITE_PAIR 0x11
+RTC_DATA_ATTR uint8_t shownWarning = NO_WARNING;
 
 SPISettings epdSpi(4000000, MSBFIRST, SPI_MODE0);
+
+bool SD_begin = false;
+
+void goToSleep() {
+  LOG("Sleeping for %d minutes\n", SLEEP_MINUTES);
+  SD.end();
+  #if DEBUG
+    Serial.flush();
+  #endif
+  esp_sleep_enable_timer_wakeup(SLEEP_MINUTES * 60ULL * 1000000ULL);
+  esp_deep_sleep_start();
+}
 
 void epdCommand(const uint8_t cmd) {
   digitalWrite(EPD_DC, LOW);
@@ -60,17 +84,16 @@ void epdDataBlock(uint8_t* buff, size_t len) {
 }
 
 bool epdWaitBusy(const char* what) {
-  Serial.printf("Waiting for BUSY (%s)...\n", what);
+  LOG("Waiting for BUSY (%s)...\n", what);
   unsigned long start = millis();
   while (digitalRead(EPD_BUSY) == LOW) {
     if (millis() - start > 60000) {
-      Serial.println("TIMEOUT");
+      LOG("TIMEOUT\n");
       return false;
     }
     delay(10);
   }
-  Serial.printf("done in %lu ms\n", millis() - start);
-  delay(200);  // TODO REMOVE
+  LOG("done in %lu ms\n", millis() - start);
   return true;
 }
 
@@ -182,7 +205,7 @@ void epdSleep() {
 
 bool checkImage(File file) {
   if (file.isDirectory() || file.size() != IMAGE_BYTES || !String(file.name()).endsWith(".bin")) {
-    Serial.printf("File %s wasn't a correct file\n", file.name());
+    LOG("File %s wasn't a correct file\n", file.name());
     return false;
   }
   return true;
@@ -202,7 +225,7 @@ uint16_t countImage() {
     f.close();
   }
   root.close();
-  Serial.printf("There are %u files in the SD card.\n", count);
+  LOG("There are %u files in the SD card.\n", count);
   return count;
 }
 
@@ -240,12 +263,31 @@ String selectImage(uint16_t count) {
 File fetchImage(String& path) {
   File f = SD.open("/" + path);
   if (!f) {
-    Serial.printf("Could not open %s\n", path.c_str());
+    LOG("Could not open %s\n", path.c_str());
     f.close();
     return File();
   }
-  Serial.printf("File name %s and size %u\n", f.name(), (unsigned)f.size());
+  LOG("File name %s and size %u\n", f.name(), (unsigned)f.size());
   return f;
+}
+
+void transferWarningColor(uint8_t color) {
+  if (shownWarning == color) {
+    LOG("Warning already shown\n");
+    return;
+  }
+
+  LOG("Showing warning\n");
+  epdInit();
+  epdCommand(0x10);
+  static uint8_t rowBuff[ROW_BYTES];
+  memset(rowBuff, color, ROW_BYTES);
+  for (int row = 0; row < EPD_HEIGHT; row++) {
+    epdDataBlock(rowBuff, ROW_BYTES);
+  }
+  epdRefresh();
+  epdSleep();
+  shownWarning = color;
 }
 
 bool transferImageToEPD(File& f) {
@@ -257,62 +299,76 @@ bool transferImageToEPD(File& f) {
   for (int row = 0; row < EPD_HEIGHT; row++) {
     size_t n = f.read(rowBuff, ROW_BYTES);
     if (n != ROW_BYTES) {
-      Serial.printf("Read error at row %d - filling the rest with white\n", row);
+      LOG("Read error at row %d - filling the rest with white\n", row);
       memset(rowBuff + n, WHITE_PAIR, ROW_BYTES - n);
       readErr = true;
     }
     // TODO add battery level indicator
     epdDataBlock(rowBuff, ROW_BYTES);
   }
-  Serial.printf("Sent %s to panel in %lu ms\n", f.name(), millis() - t0);
+  LOG("Sent %s to panel in %lu ms\n", f.name(), millis() - t0);
   f.close();
   return !readErr;
 }
 
-bool SD_begin = false;
-
-void setup() {
-  Serial.begin(115200);
-  delay(1000);
-  Serial.println("Starting");
-
+void setPins() {
   pinMode(EPD_CS, OUTPUT);
   digitalWrite(EPD_CS, HIGH);
   pinMode(EPD_DC, OUTPUT);
   pinMode(EPD_RST, OUTPUT);
   pinMode(EPD_BUSY, INPUT);
-
-  pinMode(PIN_SCK, OUTPUT);
+  // Setting SD pins
   pinMode(SD_CS, OUTPUT);
   digitalWrite(SD_CS, HIGH);
+}
 
-  SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI, -1);
-
+void initSD() {
   SD_begin = SD.begin(SD_CS, SPI, SD_FREQ);
-  Serial.printf("VALUE OF SD BEGIN: %u\n", SD_begin);
+  LOG("VALUE OF SD BEGIN: %u\n", SD_begin);
+
   if (!SD_begin) {
-    Serial.println("FAILED TO INTIALIZE SD CARD");
-    return;
+    LOG("FAILED TO INTIALIZE SD CARD\n");
+    transferWarningColor(EPD_RED);
+    goToSleep();
   }
 }
 
-void loop() {
-  if (!SD_begin) {
-    return;
-  }
+void setup() {
+  bool timerWake = (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER);
+  #if DEBUG
+    Serial.begin(115200);
+    if (!timerWake) {
+      while (!Serial && millis() < 3000) delay(10);
+    }
+  #endif
+  LOG("Starting\n");
+  LOG(timerWake ? "Woke up from timer\n" : "Fresh start\n");
+  // Setting EPD pins
+  setPins();
+
+  SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI, -1);
+  // Checking SD card
+  initSD();
   uint16_t count = countImage();
   if (count < 1) {
-    Serial.println("NO IMAGES IN THE SD CARD");
-    return;
+    LOG("NO IMAGES IN THE SD CARD\n");
+    transferWarningColor(EPD_YELLOW);
+    goToSleep(); 
   }
+  
   String path = selectImage(count);
   File f = fetchImage(path);
   if (f) {
     epdInit();
     if (transferImageToEPD(f)) {
       epdRefresh();
+      shownWarning = NO_WARNING;
     }
     epdSleep();
   }
-  delay(300000);
+  goToSleep();
+}
+
+void loop() {
+
 }
