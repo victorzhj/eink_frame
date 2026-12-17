@@ -10,18 +10,28 @@
 #define ROW_BYTES (EPD_WIDTH / 2)             // 400
 #define IMAGE_BYTES (ROW_BYTES * EPD_HEIGHT)  // 192 000
 
-// WILL BE CHANGED LATER
-#define PIN_BATTERY_VOLTAGE 9
-#define PIN_SCK 5
-#define PIN_MOSI 4 // SAME AS DIN
-#define PIN_MISO 14
-#define SD_CS 13
-#define EPD_CS 6
-#define EPD_RST 15
+
 #if BOARD_XIAO
-  #define EPD_DC 8
-  #define EPD_BUSY 44
+  //                               XIAO label
+  #define PIN_SCK                6   // D5
+  #define PIN_MOSI               5   // D4
+  #define PIN_MISO               7   // D8
+  #define SD_CS                  4   // D3
+  #define EPD_CS                43   // D6
+  #define EPD_RST                3   // D2
+  #define EPD_DC                 8   // D9
+  #define EPD_BUSY              44   // D7
+  #define PIN_BATTERY_VOLTAGE    9   // D10
+  #define PIN_SKIP_IMAGE_BUTTON  2   // D1
+  #define PIN_POWER              1   // D0  (transistor base, via 1 kΩ)
 #else
+  #define PIN_BATTERY_VOLTAGE 9
+  #define PIN_SCK 5
+  #define PIN_MOSI 4 // SAME AS DIN
+  #define PIN_MISO 14
+  #define SD_CS 13
+  #define EPD_CS 6
+  #define EPD_RST 15
   #define EPD_DC 7
   #define EPD_BUSY 17
 #endif
