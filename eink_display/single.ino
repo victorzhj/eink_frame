@@ -2,7 +2,7 @@
 #include <SD.h>
 
 #define BOARD_XIAO 0
-#define DEBUG 1
+#define DEBUG 0
 #define NO_WARNING 0xFF
 
 #define EPD_WIDTH 800
@@ -11,29 +11,41 @@
 #define IMAGE_BYTES (ROW_BYTES * EPD_HEIGHT)  // 192 000
 
 // WILL BE CHANGED LATER
-#define PIN_SCK 6
-#define PIN_MOSI 5
-#define PIN_MISO 7
-#define SD_CS 4
-#define EPD_CS 18
-#define EPD_RST 3
+#define PIN_BATTERY_VOLTAGE 9
+#define PIN_SCK 5
+#define PIN_MOSI 4 // SAME AS DIN
+#define PIN_MISO 14
+#define SD_CS 13
+#define EPD_CS 6
+#define EPD_RST 15
 #if BOARD_XIAO
   #define EPD_DC 8
   #define EPD_BUSY 44
 #else
-  #define EPD_DC 8
+  #define EPD_DC 7
   #define EPD_BUSY 17
 #endif
-#define PIN_MOSFET 9
 
 #define SD_FREQ 10000000
 #define WHITE_PAIR 0x11
 #define SLEEP_MINUTES 5
-// Warning colors
-#define EPD_YELLOW 0x22 // No images in sd card
-#define EPD_RED    0x33 // No sd card
-#define EPD_BLUE   0x55 // Unused
-#define EPD_GREEN  0x66 // Unused
+#define BATTERY_SAMPLING_COUNT 32
+// Colors
+#define EPD_BLACK  0x0
+#define EPD_WHITE  0x1
+#define EPD_YELLOW 0x2 // No images in sd card
+#define EPD_RED    0x3 // No sd card
+#define EPD_BLUE   0x5 // Unused
+#define EPD_GREEN  0x6 // Unused
+// Battery related
+#define ICON_MARGIN 16
+
+// Native position: frame's top-left = native bottom-left.
+// Rotated, the icon covers ICON_H native columns and ICON_W native rows.
+#define ICON_W 48          // icon's own width  (battery's long side)
+#define ICON_H 24          // icon's own height
+#define ICON_NX ICON_MARGIN                              // first native x
+#define ICON_NY (EPD_HEIGHT - ICON_MARGIN - ICON_W)      // first native row
 
 #if DEBUG
   #define LOG(...) Serial.printf(__VA_ARGS__)
@@ -43,10 +55,56 @@
 
 RTC_DATA_ATTR int lastCount = -1;
 RTC_DATA_ATTR uint8_t shownWarning = NO_WARNING;
+RTC_DATA_ATTR uint8_t shownLevel = 100;
 
 SPISettings epdSpi(4000000, MSBFIRST, SPI_MODE0);
 
 bool SD_begin = false;
+
+uint32_t readBatteryMv() {
+  uint32_t sum = 0;
+  for (int i = 0; i < BATTERY_SAMPLING_COUNT; i++) {
+    sum += analogReadMilliVolts(PIN_BATTERY_VOLTAGE);
+  }
+  return (sum / BATTERY_SAMPLING_COUNT) * 2;   // average, then undo the 1:1 divider
+}
+
+uint8_t batteryPercent(uint32_t mv) {
+  // Starting guesses for 3x alkaline AA - adjust after logging real values
+  if (mv >= 4350) return 100;
+  if (mv >= 4050) return 75;
+  if (mv >= 3850) return 50;
+  if (mv >= 3650) return 25;
+  return 5;
+}
+
+void setPixel(uint8_t *buf, int x, uint8_t color) {
+  uint8_t &b = buf[x / 2];
+  if (x % 2 == 0) {
+    b = (b & 0x0F) | (color << 4);
+  } else {
+    b = (b & 0xF0) | color;
+  }
+}
+
+uint8_t iconPixel(int x, int y, uint8_t level) {
+  bool inBody   = x >= 2 && x <= 41 && y >= 2 && y <= 21;
+  bool inTip    = x >= 42 && x <= 45 && y >= 8 && y <= 15;
+  bool inBorder = inBody && (x <= 3 || x >= 40 || y <= 3 || y >= 20);
+  if (inTip || inBorder) return EPD_BLACK;
+
+  if (x >= 6 && x <= 37 && y >= 6 && y <= 17) {
+    int bars = level / 25;                 
+    int filledTo = 6 + bars * 8;
+    if (level <= 5) {
+      filledTo = 8;
+    }
+    if (x < filledTo && (x - 6) % 8 != 7) {
+      return bars >= 3 ? EPD_GREEN : (bars == 2 ? EPD_YELLOW : EPD_RED);
+    }
+  }
+  return EPD_WHITE;
+}
 
 void goToSleep() {
   LOG("Sleeping for %d minutes\n", SLEEP_MINUTES);
@@ -283,7 +341,7 @@ void transferWarningColor(uint8_t color) {
   epdInit();
   epdCommand(0x10);
   static uint8_t rowBuff[ROW_BYTES];
-  memset(rowBuff, color, ROW_BYTES);
+  memset(rowBuff, (color << 4) | color, ROW_BYTES);
   for (int row = 0; row < EPD_HEIGHT; row++) {
     epdDataBlock(rowBuff, ROW_BYTES);
   }
@@ -292,7 +350,7 @@ void transferWarningColor(uint8_t color) {
   shownWarning = color;
 }
 
-bool transferImageToEPD(File& f) {
+bool transferImageToEPD(File& f, uint8_t level) {
   static uint8_t rowBuff[ROW_BYTES];
   unsigned long t0 = millis();
   bool readErr = false;
@@ -305,7 +363,12 @@ bool transferImageToEPD(File& f) {
       memset(rowBuff + n, WHITE_PAIR, ROW_BYTES - n);
       readErr = true;
     }
-    // TODO add battery level indicator
+    if (row >= ICON_NY && row < ICON_NY + ICON_W) {
+      int ix = (ICON_NY + ICON_W - 1) - row;   // native row  → icon's x (reversed)
+      for (int iy = 0; iy < ICON_H; iy++) {    // native x    → icon's y
+        setPixel(rowBuff, ICON_NX + iy, iconPixel(ix, iy, level));
+      }
+    }
     epdDataBlock(rowBuff, ROW_BYTES);
   }
   LOG("Sent %s to panel in %lu ms\n", f.name(), millis() - t0);
@@ -345,6 +408,13 @@ void setup() {
   #endif
   LOG("Starting\n");
   LOG(timerWake ? "Woke up from timer\n" : "Fresh start\n");
+  uint32_t batteryMv = readBatteryMv();
+  uint8_t level = batteryPercent(batteryMv);
+  if (level > shownLevel) {
+    level = shownLevel;
+  }
+  shownLevel = level;
+  LOG("Battery %u mV, level %u%%\n", batteryMv, level);
   // Setting EPD pins
   setPins();
 
@@ -362,7 +432,7 @@ void setup() {
   File f = fetchImage(path);
   if (f) {
     epdInit();
-    if (transferImageToEPD(f)) {
+    if (transferImageToEPD(f, level)) {
       epdRefresh();
       shownWarning = NO_WARNING;
     }
