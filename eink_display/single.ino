@@ -10,6 +10,7 @@
 #define ROW_BYTES (EPD_WIDTH / 2)             // 400
 #define IMAGE_BYTES (ROW_BYTES * EPD_HEIGHT)  // 192 000
 
+// WILL BE CHANGED LATER
 #define PIN_SCK 6
 #define PIN_MOSI 5
 #define PIN_MISO 7
@@ -23,6 +24,7 @@
   #define EPD_DC 8
   #define EPD_BUSY 17
 #endif
+#define PIN_MOSFET 9
 
 #define SD_FREQ 10000000
 #define WHITE_PAIR 0x11
