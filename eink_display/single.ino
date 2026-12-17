@@ -25,6 +25,7 @@
   #define PIN_POWER              1   // D0  (transistor base, via 1 kΩ)
 #else
   #define PIN_BATTERY_VOLTAGE 9
+  #define PIN_POWER 10
   #define PIN_SKIP_IMAGE_BUTTON 8
   #define PIN_SCK 5
   #define PIN_MOSI 4 // SAME AS DIN
@@ -50,12 +51,11 @@
 // Battery related
 #define ICON_MARGIN 16
 
-// Native position: frame's top-left = native bottom-left.
-// Rotated, the icon covers ICON_H native columns and ICON_W native rows.
-#define ICON_W 48          // icon's own width  (battery's long side)
-#define ICON_H 24          // icon's own height
-#define ICON_NX ICON_MARGIN                              // first native x
-#define ICON_NY (EPD_HEIGHT - ICON_MARGIN - ICON_W)      // first native row
+
+#define ICON_W 48         
+#define ICON_H 24         
+#define ICON_NX ICON_MARGIN                            
+#define ICON_NY (EPD_HEIGHT - ICON_MARGIN - ICON_W)     
 
 #if DEBUG
   #define LOG(...) Serial.printf(__VA_ARGS__)
@@ -71,16 +71,33 @@ SPISettings epdSpi(4000000, MSBFIRST, SPI_MODE0);
 
 bool SD_begin = false;
 
+void powerOn() {
+  pinMode(PIN_POWER, OUTPUT);
+  digitalWrite(PIN_POWER, LOW);
+  delay(100);                    
+  LOG("Peripheral power on\n");
+}
+
+void powerOff() {
+  SPI.end();
+  const int busPins[] = { PIN_SCK, PIN_MOSI, PIN_MISO, SD_CS, EPD_CS, EPD_DC, EPD_RST };
+  for (int p : busPins) {
+    pinMode(p, INPUT);            
+  }
+  digitalWrite(PIN_POWER, HIGH);   
+  pinMode(PIN_POWER, INPUT);       
+  LOG("Peripheral power off\n");
+}
+
 uint32_t readBatteryMv() {
   uint32_t sum = 0;
   for (int i = 0; i < BATTERY_SAMPLING_COUNT; i++) {
     sum += analogReadMilliVolts(PIN_BATTERY_VOLTAGE);
   }
-  return (sum / BATTERY_SAMPLING_COUNT) * 2;   // average, then undo the 1:1 divider
+  return (sum / BATTERY_SAMPLING_COUNT) * 2;
 }
 
 uint8_t batteryPercent(uint32_t mv) {
-  // Starting guesses for 3x alkaline AA - adjust after logging real values
   if (mv >= 4350) return 100;
   if (mv >= 4050) return 75;
   if (mv >= 3850) return 50;
@@ -119,14 +136,15 @@ uint8_t iconPixel(int x, int y, uint8_t level) {
 void goToSleep() {
   LOG("Sleeping for %d minutes\n", SLEEP_MINUTES);
   SD.end();
+  powerOff();
   pinMode(PIN_SKIP_IMAGE_BUTTON, INPUT);
-  // Wait until the button is really released (ignoring contact bounce)
+
   while (true) {
       while (digitalRead(PIN_SKIP_IMAGE_BUTTON) == LOW) {
         delay(10);
       }
-      delay(50);                                   // give the contacts time to settle
-      if (digitalRead(PIN_SKIP_IMAGE_BUTTON) == HIGH) break;  // still HIGH → truly released
+      delay(50);                                 
+      if (digitalRead(PIN_SKIP_IMAGE_BUTTON) == HIGH) break;  
     }
   #if DEBUG
     Serial.flush();
@@ -438,6 +456,7 @@ void setup() {
   shownLevel = level;
   LOG("Battery %u mV, level %u%%\n", batteryMv, level);
   // Setting EPD pins
+  powerOn();
   setPins();
 
   SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI, -1);
