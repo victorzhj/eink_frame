@@ -2,14 +2,13 @@
 #include <SD.h>
 
 #define BOARD_XIAO 0
-#define DEBUG 0
+#define DEBUG 1
 #define NO_WARNING 0xFF
 
 #define EPD_WIDTH 800
 #define EPD_HEIGHT 480
 #define ROW_BYTES (EPD_WIDTH / 2)             // 400
 #define IMAGE_BYTES (ROW_BYTES * EPD_HEIGHT)  // 192 000
-
 
 #if BOARD_XIAO
   //                               XIAO label
@@ -26,6 +25,7 @@
   #define PIN_POWER              1   // D0  (transistor base, via 1 kΩ)
 #else
   #define PIN_BATTERY_VOLTAGE 9
+  #define PIN_SKIP_IMAGE_BUTTON 8
   #define PIN_SCK 5
   #define PIN_MOSI 4 // SAME AS DIN
   #define PIN_MISO 14
@@ -119,10 +119,20 @@ uint8_t iconPixel(int x, int y, uint8_t level) {
 void goToSleep() {
   LOG("Sleeping for %d minutes\n", SLEEP_MINUTES);
   SD.end();
+  pinMode(PIN_SKIP_IMAGE_BUTTON, INPUT);
+  // Wait until the button is really released (ignoring contact bounce)
+  while (true) {
+      while (digitalRead(PIN_SKIP_IMAGE_BUTTON) == LOW) {
+        delay(10);
+      }
+      delay(50);                                   // give the contacts time to settle
+      if (digitalRead(PIN_SKIP_IMAGE_BUTTON) == HIGH) break;  // still HIGH → truly released
+    }
   #if DEBUG
     Serial.flush();
   #endif
   esp_sleep_enable_timer_wakeup(SLEEP_MINUTES * 60ULL * 1000000ULL);
+  esp_sleep_enable_ext1_wakeup(1ULL << PIN_SKIP_IMAGE_BUTTON, ESP_EXT1_WAKEUP_ANY_LOW);
   esp_deep_sleep_start();
 }
 
@@ -417,7 +427,9 @@ void setup() {
     }
   #endif
   LOG("Starting\n");
-  LOG(timerWake ? "Woke up from timer\n" : "Fresh start\n");
+  esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+  LOG(cause == ESP_SLEEP_WAKEUP_EXT1  ? "Woke up from button\n" :
+    cause == ESP_SLEEP_WAKEUP_TIMER ? "Woke up from timer\n"  : "Fresh start\n");
   uint32_t batteryMv = readBatteryMv();
   uint8_t level = batteryPercent(batteryMv);
   if (level > shownLevel) {
