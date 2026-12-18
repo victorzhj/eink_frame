@@ -1,7 +1,7 @@
 #include <SPI.h>
 #include <SD.h>
 
-#define BOARD_XIAO 0
+#define BOARD_XIAO 1
 #define DEBUG 1
 #define NO_WARNING 0xFF
 
@@ -11,18 +11,19 @@
 #define IMAGE_BYTES (ROW_BYTES * EPD_HEIGHT)  // 192 000
 
 #if BOARD_XIAO
-  //                               XIAO label
-  #define PIN_SCK                6   // D5
-  #define PIN_MOSI               5   // D4
-  #define PIN_MISO               7   // D8
+  #define PIN_SCK                7   // D8  
+  #define PIN_MISO               8   // D9  
+  #define PIN_MOSI               9   // D10 
   #define SD_CS                  4   // D3
+  
   #define EPD_CS                43   // D6
   #define EPD_RST                3   // D2
-  #define EPD_DC                 8   // D9
+  #define EPD_DC                 5   // D4
   #define EPD_BUSY              44   // D7
-  #define PIN_BATTERY_VOLTAGE    9   // D10
-  #define PIN_SKIP_IMAGE_BUTTON  2   // D1
-  #define PIN_POWER              1   // D0  (transistor base, via 1 kΩ)
+  
+  #define PIN_BATTERY_VOLTAGE    6   // D5 
+  #define PIN_SKIP_IMAGE_BUTTON  2   // D1 
+  #define PIN_POWER              1   // D0
 #else
   #define PIN_BATTERY_VOLTAGE 9
   #define PIN_POWER 10
@@ -74,7 +75,7 @@ bool SD_begin = false;
 void powerOn() {
   pinMode(PIN_POWER, OUTPUT);
   digitalWrite(PIN_POWER, LOW);
-  delay(100);                    
+  delay(200);                    
   LOG("Peripheral power on\n");
 }
 
@@ -445,6 +446,8 @@ void setup() {
     }
   #endif
   LOG("Starting\n");
+  LOG("Pins: SCK %d MOSI %d MISO %d SD_CS %d EPD_CS %d POWER %d\n",
+    PIN_SCK, PIN_MOSI, PIN_MISO, SD_CS, EPD_CS, PIN_POWER);
   esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
   LOG(cause == ESP_SLEEP_WAKEUP_EXT1  ? "Woke up from button\n" :
     cause == ESP_SLEEP_WAKEUP_TIMER ? "Woke up from timer\n"  : "Fresh start\n");
