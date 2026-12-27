@@ -2,24 +2,19 @@
 
 RTC_DATA_ATTR static int lastCount = -1;
 
-SdModule::SdModule(uint8_t pin_sck, uint8_t pin_miso, uint8_t pin_mosi, uint8_t sd_cs, SPIClass& spi) : 
-_pinSck(pin_sck), _pinMiso(pin_miso), _pinMosi(pin_mosi), _sdCs(sd_cs), _spi(spi)
+SdModule::SdModule(uint8_t sd_cs, SPIClass& spi) : 
+_sdCs(sd_cs), _spi(spi)
 {
-
 }
 
 bool SdModule::initSD() 
 {
-  _SdBegin = SD.begin(_SD_CS, _SPI, SD_FREQ);
-  LOG("VALUE OF SD BEGIN: %u\n", _SdBegin);
- 
-  if (!_SdBegin) {
+  bool ok = SD.begin(_sdCs, _spi, SD_FREQ);
+  LOG("VALUE OF SD BEGIN: %u\n", ok);
+  if (!ok) {
     LOG("FAILED TO INTIALIZE SD CARD\n");
-    return false;
-    /**transferWarningColor(EPD_RED);
-    goToSleep();**/
   }
-  return true;
+  return ok;
 }
 
 String SdModule::selectImage(uint16_t count) 

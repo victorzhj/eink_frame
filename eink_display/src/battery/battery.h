@@ -9,7 +9,7 @@ class Battery
 {
     public:
         Battery(uint8_t pin_battery_voltage);
-        uint8_t batteryPercent(uint32_t mv);
+        uint8_t batteryPercent();
         
     private:
         uint8_t _pinBatteryVoltage;

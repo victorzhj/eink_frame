@@ -6,13 +6,6 @@
 
 #define NO_WARNING 0xFF
 
-#define EPD_BLACK  0x0
-#define EPD_WHITE  0x1
-#define EPD_YELLOW 0x2 // No images in sd card
-#define EPD_RED    0x3 // No sd card
-#define EPD_BLUE   0x5 // Unused
-#define EPD_GREEN  0x6 // Unused
-
 #define ICON_MARGIN 16
 #define ICON_W 48         
 #define ICON_H 24         
