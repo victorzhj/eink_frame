@@ -1,10 +1,14 @@
 # eink_frame
+![](readmeImg/assembled.jpg)
+![](readmeImg/noBackPlate.jpg)
 
 This is a simple project for displaying images on an e-ink display using a esp32 microcontroller. The project is designed to be easy to use and customizable. Wifi support is deliberately left out to maximize battery life but I imagine it could be added in the future if desired. It's powered by three AA batteries and could last for months depending on the refresh rate.
 
 The images are stored on a microSD card and the images must be in .bin format. The images can be generated using the provided python script or any other method that produces the correct format.
 
 Custom PCB was originally planned but didn't have time to design one so I used a perfboard instead. The frame is designed to be 3D printed and the STL files are included in the repository.
+
+The included frame design differs from the images due to a design change. The old design magnet holes were too tight so backplate's magnets didn't fill well. I didn't have time to reprint the frame due to time constraints and I realized a flaw in the original design after printing it. The new design should have fixed the flaw. 
 
 ## Features
 - By default update every day
@@ -22,6 +26,7 @@ Custom PCB was originally planned but didn't have time to design one so I used a
 
 ## Components
 ### Hardware
+![](readmeImg/hardware.jpg)
 - [Seeed Studio XIAO-ESP32S3](https://eckstein-shop.de/Seeed-Studio-XIAO-ESP32S3-Dual-Core-24GHz-Wi-Fi-BLE50-Battery-Charge-Supported)
 - [7.3inch E Ink Spectra 6 (E6) Full Color E-Paper Display Module + HAT](https://eckstein-shop.de/WaveShare-73inch-6-Color-E-Paper-Display-800x480-with-Driver-HAT-SPI)
 - [MicroSD card module](https://eckstein-shop.de/MicroSDBreakoutBoardfC3BCrSD2FTFKartefC3BCrArduino32C3V6Pin)
@@ -36,6 +41,7 @@ Custom PCB was originally planned but didn't have time to design one so I used a
 - Perfboard (or custom PCB)
 - Wire and solder
 ### Frame
+![](readmeImg/everything.jpg)
 - 3D printed frame (STL files included in the repository)
 - Acrylic glass for display cover
 - Button magnets (8 mm diameter, 3 mm height)
