@@ -4,7 +4,7 @@
 
 This is a simple project for displaying images on an e-ink display using a esp32 microcontroller. The project is designed to be easy to use and customizable. Wifi support is deliberately left out to maximize battery life but I imagine it could be added in the future if desired. It's powered by three AA batteries and could last for months depending on the refresh rate.
 
-The images are stored on a microSD card and the images must be in .bin format. The images can be generated using the provided python script or any other method that produces the correct format.
+The images are stored on a microSD card and the images must be in .bin format. The images can be generated using the provided image converter or any other method that produces the correct format.
 
 Custom PCB was originally planned but didn't have time to design one so I used a perfboard instead. The frame is designed to be 3D printed and the STL files are included in the repository.
 
@@ -12,7 +12,7 @@ The included frame design differs from the images due to a design change. The ol
 
 ## Features
 - By default update every day
-- Includes a python script to convert images to the correct format
+- Includes a image converter to convert images to the correct format
 - Low power consumption
 - Easy to customize
 - Frame is designed to be 3D printed
@@ -50,14 +50,28 @@ The included frame design differs from the images due to a design change. The ol
 ## Installation
 1. Clone the repository to your local machine.
 2. Upload the code to your Seeed Studio XIAO-ESP32S3 using the Arduino IDE or other compatible software.
-3. Convert your images to .bin format using the provided python script or any other method that produces the correct format.
+3. Convert your images to .bin format using the provided image converter or any other method that produces the correct format.
 4. Copy the .bin images to a microSD card and insert it into the microSD card module.
 
 ## Usage
 1. Power the device using three AA batteries.
 2. The device will automatically update the display every day with a new image from the microSD card.
 
-## Converting Images (will be added later)
+## Converting Images
+The image converter can be found inside the imageConverter folder. Run it by executing the following:
+
+```bash
+pip install -r requirements.txt
+python gui.py
+```
+In the GUI, select the images you want to convert and choose the output folder. The converted images will be saved in .bin format.
+
+If you desire an .exe file for Windows, you can use pyinstaller to create one. Run the following command in the imageConverter folder:
+
+```bash
+pip install pyinstaller
+pyinstaller --onefile --windowed gui.py
+```
 
 ## License
 This project is licensed under the GNU GENERAL PUBLIC LICENSE Version 3.0 (GPLv3). See the LICENSE file for more details.
